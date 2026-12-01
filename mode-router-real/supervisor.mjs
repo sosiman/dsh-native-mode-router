@@ -51,14 +51,34 @@ function log(message) {
   } catch { /* el log es best-effort */ }
 }
 
+/** Comprueba si el PID pertenece realmente a otro proceso supervisor.mjs vivo
+ *  (evita falsos positivos tras reinicios cuando el SO recicla el mismo PID). */
+function isSupervisorAlive(pid) {
+  const procCmd = `/proc/${pid}/cmdline`
+  if (existsSync(procCmd)) {
+    try {
+      const cmdline = readFileSync(procCmd, 'utf8').replace(/\0/g, ' ')
+      if (!cmdline.includes('supervisor.mjs')) return false
+    } catch {
+      return false
+    }
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Un unico supervisor por HOME. Dos compitiendo por request.json producen
  *  reinicios a medias, dobles wakeups y modos que "no cambian". Si el pid del
- *  lockfile sigue vivo, este proceso no arranca; si esta muerto, reclama el lock. */
+ *  lockfile sigue vivo y es otro supervisor.mjs, este proceso no arranca;
+ *  si esta muerto o fue reciclado tras un reinicio, reclama el lock. */
 function claimSingleton() {
   try {
     const other = Number(readFileSync(LOCK_FILE, 'utf8').trim())
-    if (other && other !== process.pid) {
-      process.kill(other, 0) // lanza si ese pid ya no existe
+    if (other && other !== process.pid && isSupervisorAlive(other)) {
       return { ok: false, other }
     }
   } catch { /* sin lock o pid muerto: seguimos */ }
