@@ -1,5 +1,7 @@
 # DSH Native Mode Router, Per-Session Isolation & Fleet Monitor (v3.0)
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 Production-grade **0 ms per-session in-memory engine switching**, complete **`team` preset isolation**, automatic turn recovery (Auto-Wakeup), and real-time fleet observability for DeepSeek Harness (DSH) on Linux (`127.0.0.1:3080`).
 
 ---
@@ -183,3 +185,9 @@ When sessions dynamically toggle tools across presets, `tools` could all arrive 
 - **Interactive CLI / Snapshot:** `/usr/local/bin/dsh-top` (or `/usr/local/bin/dsh-top --once`).
   - Reads full `.zstd` logs (`agent-preset/selected`) + `session_projcache` to show per-session `REAL MODE` (`👥 TEAM`, `⚡ STANDARD`, `⚙️ PTC`, `📟 MINIMAL`, `🛠️ CREATOR`).
 - **Web UI Integration:** *Settings > Plugins > DSH Fleet Monitor* (live status + **"🚀 Abrir Terminal en Vivo"** button launching `dsh-top` on `DISPLAY=:0`).
+
+---
+
+## 9. License
+
+This project is licensed under the **MIT + No Capture License (MITNC-1.1)** — see [LICENSE](LICENSE). It is a source-available license (not OSI open source): use, modification and commercial distribution are permitted to everyone except Excluded Parties as defined in the license. Copyright (c) 2026 sosiman.
