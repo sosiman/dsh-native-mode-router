@@ -210,12 +210,53 @@ try {
   // Re-check debe pasar (idempotente)
   execFileSync('bash', [PATCH_SCRIPT, '--check'], { env, stdio: 'pipe' })
   ok('instalacion limpia: apply-team-isolation-patches.sh aplica preset-chat (switch_mode) y limpia package.json de forma idempotente')
+
+  // 3b. Bloque preset-chat personalizado (sin web_fetch) debe conservar personalizaciones al insertar switch_mode
+  const customYml = [
+    '- id: preset-chat',
+    "  name: '@deepseek-ai/dsh-agent-preset'",
+    '  config:',
+    '    id: chat',
+    '    plugins:',
+    '      - id: persona',
+    "        name: '@deepseek-ai/dsh-persona'",
+    '        config:',
+    '          prefix: MI_PREFIJO_CUSTOM',
+    '      - id: tool-registry-native',
+    "        name: '@deepseek-ai/dsh-tool-registry-native'",
+    '        config:',
+    '          allow:',
+    '            - web_search',
+    '',
+  ].join('\n')
+  writeFileSync(join(webDir, 'cordis.patch.yml'), customYml, 'utf8')
+  execFileSync('bash', [PATCH_SCRIPT], { env, stdio: 'pipe' })
+  const patchedCustom = readFileSync(join(webDir, 'cordis.patch.yml'), 'utf8')
+  assert.match(patchedCustom, /MI_PREFIJO_CUSTOM/, 'El parcheador sobrescribio un preset-chat personalizado')
+  assert.match(patchedCustom, /-\s+switch_mode/, 'No inserto switch_mode en el allow personalizado')
+  execFileSync('bash', [PATCH_SCRIPT, '--check'], { env, stdio: 'pipe' })
+  ok('preset-chat personalizado: inserta switch_mode preservando personalizaciones sin sobrescribir')
 } finally {
   rmSync(tempHome, { recursive: true, force: true })
 }
 
 // ---------------------------------------------------------------------------
-// 4. Overlays modes/*.yml (6 modos presentes y sin IDs eliminados de DSH 0.2)
+// 4. Metadatos de plugin/package.json: engines.dsh >= 0.4 y sin dsh.minVersion
+// ---------------------------------------------------------------------------
+const pluginPkg = JSON.parse(readFileSync(join(ROUTER_DIR, 'plugin', 'package.json'), 'utf8'))
+assert.ok(
+  typeof pluginPkg.engines?.dsh === 'string' && pluginPkg.engines.dsh.includes('0.4'),
+  `plugin/package.json debe declarar engines.dsh >= 0.4, encontrado: ${JSON.stringify(pluginPkg.engines)}`
+)
+assert.equal(
+  pluginPkg.dsh?.minVersion,
+  undefined,
+  'plugin/package.json no debe usar el campo obsoleto dsh.minVersion (DSH lee engines.dsh)'
+)
+ok(`plugin/package.json declara engines.dsh="${pluginPkg.engines.dsh}" (sin dsh.minVersion)`)
+
+// ---------------------------------------------------------------------------
+// 5. Overlays modes/*.yml (6 modos presentes y sin IDs eliminados de DSH 0.2)
 // ---------------------------------------------------------------------------
 const OBSOLETE_IDS = ['tool-executor-native', 'tool-executor-ptc', 'workflow-ptc', 'tool-workflow']
 for (const mode of EXPECTED_MODES) {

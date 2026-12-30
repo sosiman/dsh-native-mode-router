@@ -208,6 +208,9 @@ def has_chat_switch_mode(text: str) -> bool:
     if not m:
         return False
     block = m.group(0)
+    # Si un preset-chat personalizado no define allow:, no filtra herramientas (switch_mode permitido)
+    if not re.search(r'(?m)^\s*allow:', block):
+        return True
     return bool(re.search(r'(?m)^\s*-\s*switch_mode\s*$|allow:\s*\[[^\]]*\bswitch_mode\b', block))
 
 if cordis_patch_path.exists():
@@ -217,23 +220,42 @@ if cordis_patch_path.exists():
     elif check_only:
         errors.append("cordis.patch.yml: preset-chat no incluye switch_mode en tool-registry-native.allow")
     else:
-        backup(cordis_patch_path)
         m = re.search(r'(?m)^- id: preset-chat\b.*?(?=^\- |\Z)', cp_text, re.DOTALL)
         if m:
             block = m.group(0)
-            if re.search(r'(?m)^(\s*)-\s*web_fetch\s*$', block):
-                new_block = re.sub(r'(?m)^(\s*)-\s*web_fetch\s*$', r'\1- web_fetch\n\1- switch_mode', block, count=1)
-            elif re.search(r'allow:\s*\[([^\]]*)\]', block):
-                new_block = re.sub(r'allow:\s*\[([^\]]*)\]', lambda x: f"allow: [{x.group(1).strip()}, switch_mode]", block, count=1)
+            # 1) allow en formato array inline: allow: [a, b] o allow: []
+            inline_re = re.compile(r'(?m)^(\s*allow:\s*)\[([^\]]*)\]')
+            # 2) allow en formato lista YAML multilinea: allow:\n  - item
+            block_list_re = re.compile(r'(?m)^(\s*allow:\s*\n)(\s*)-\s+([^\n]+)')
+            if inline_re.search(block):
+                def _add_inline(match):
+                    items = match.group(2).strip()
+                    return f"{match.group(1)}[{items}, switch_mode]" if items else f"{match.group(1)}[switch_mode]"
+                new_block = inline_re.sub(_add_inline, block, count=1)
+                backup(cordis_patch_path)
+                updated_cp = cp_text[:m.start()] + new_block + cp_text[m.end():]
+                cordis_patch_path.write_text(updated_cp, encoding="utf-8")
+                changed.append("cordis.patch.yml (preset-chat)")
+                print("[PATCHED] cordis.patch.yml: añadido switch_mode al allow inline de preset-chat (personalizaciones intactas).")
+            elif block_list_re.search(block):
+                new_block = block_list_re.sub(r'\1\2- \3\n\2- switch_mode', block, count=1)
+                backup(cordis_patch_path)
+                updated_cp = cp_text[:m.start()] + new_block + cp_text[m.end():]
+                cordis_patch_path.write_text(updated_cp, encoding="utf-8")
+                changed.append("cordis.patch.yml (preset-chat)")
+                print("[PATCHED] cordis.patch.yml: añadido switch_mode a la lista allow de preset-chat (personalizaciones intactas).")
             else:
-                new_block = PRESET_CHAT_BLOCK
-            updated_cp = cp_text[:m.start()] + new_block + cp_text[m.end():]
+                errors.append(
+                    "cordis.patch.yml: bloque preset-chat personalizado con formato allow inesperado; "
+                    "no se sobrescribe para no perder cambios. Añade 'switch_mode' manualmente a su allow."
+                )
         else:
+            backup(cordis_patch_path)
             sep = "" if (not cp_text or cp_text.endswith("\n")) else "\n"
             updated_cp = cp_text + sep + PRESET_CHAT_BLOCK
-        cordis_patch_path.write_text(updated_cp, encoding="utf-8")
-        changed.append("cordis.patch.yml (preset-chat)")
-        print("[PATCHED] cordis.patch.yml: bloque preset-chat con switch_mode aplicado.")
+            cordis_patch_path.write_text(updated_cp, encoding="utf-8")
+            changed.append("cordis.patch.yml (preset-chat)")
+            print("[PATCHED] cordis.patch.yml: bloque preset-chat con switch_mode aplicado.")
 else:
     if check_only:
         errors.append(f"cordis.patch.yml no encontrado en {cordis_patch_path}")
