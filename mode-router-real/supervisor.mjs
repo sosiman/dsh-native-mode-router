@@ -26,7 +26,7 @@ const STATE_FILE = join(STATE_DIR, 'state.json')
 const LOG_FILE = join(STATE_DIR, 'supervisor.log')
 const LOCK_FILE = join(STATE_DIR, 'supervisor.pid')
 const MODES_DIR = join(HOME, '.dsh', 'modes')
-const MODES = ['minimal', 'standard', 'ptc', 'team', 'creator']
+const MODES = ['minimal', 'standard', 'chat', 'ptc', 'team', 'creator']
 
 const argv = process.argv.slice(2)
 const flag = (name, fallback) => {

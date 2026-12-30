@@ -1,12 +1,21 @@
 {
   "name": "dsh-plugin-switch-mode",
-  "version": "0.1.0",
-  "description": "Herramienta switch_mode para DSH: deja la peticion de cambio de motor al supervisor",
+  "version": "4.0.0",
+  "description": "Herramienta switch_mode v4 para DSH >= 0.4: conmutacion en memoria 0 ms por sesion entre 6 motores (standard, chat, ptc, team, minimal, creator), Agent Teams nativo y Auto-Wakeup fallback",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
     "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dsh": {
+    "minVersion": "0.4.0-rc.1"
+  },
+  "scripts": {
+    "test": "node ../tests/test-switch-mode.mjs"
   }
 }

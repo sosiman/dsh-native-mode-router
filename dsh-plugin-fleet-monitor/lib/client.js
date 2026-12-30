@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
         staleHost: "El host cargado es antiguo. Reinicia dsh web para activar la v1.2 (la terminal sigue funcionando con lo que hay).",
         noHost: "No responden las rutas del plugin. Comprueba que dsh-plugin-fleet-monitor est\u00e1 montado en el perfil web.",
         error: "Error",
-        keys: "Dentro del monitor: [p] PTC \u00b7 [s] Standard \u00b7 [t] Team \u00b7 [m] Minimal \u00b7 [c] Creator \u00b7 [f] filtro \u00b7 [q] salir",
+        keys: "Dentro del monitor: [p] PTC \u00b7 [s] Standard \u00b7 [h] Chat \u00b7 [t] Team \u00b7 [m] Minimal \u00b7 [c] Creator \u00b7 [f] filtro \u00b7 [q] salir",
         loading: "Consultando estado\u2026",
       },
       en: {
@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
         staleHost: "The loaded host is stale. Restart dsh web to activate v1.2 (the terminal still works as is).",
         noHost: "The plugin routes are not answering. Check that dsh-plugin-fleet-monitor is mounted in the web profile.",
         error: "Error",
-        keys: "Inside the monitor: [p] PTC \u00b7 [s] Standard \u00b7 [t] Team \u00b7 [m] Minimal \u00b7 [c] Creator \u00b7 [f] filter \u00b7 [q] quit",
+        keys: "Inside the monitor: [p] PTC \u00b7 [s] Standard \u00b7 [h] Chat \u00b7 [t] Team \u00b7 [m] Minimal \u00b7 [c] Creator \u00b7 [f] filter \u00b7 [q] quit",
         loading: "Reading status\u2026",
       },
     };
@@ -244,11 +244,11 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       var t = ctx.locale.bind(NS);
       ctx.effect(function () { return ctx.locale.register(NS, DICT); }, "fleet-monitor: diccionarios");
-      ctx.slots.inject("settings.plugins.tab", function () {
+      ctx.slots.inject("settings.section", function () {
         return ctx.slots.register({
-          name: "settings.plugins.tab",
+          name: "settings.section",
           id: "fleet-monitor",
-          order: 40,
+          order: 80,
           label: function () { return t("tab"); },
           locale: NS,
           inject: function () { return { t: t }; },

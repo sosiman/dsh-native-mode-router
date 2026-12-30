@@ -3,10 +3,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 export const name = 'switch-mode-tool'
-export const inject = ['tools', 'agentPresets', 'agents']
+export const inject = ['tools', 'agentPresets', 'agents', 'agentTeams']
 
-const MODES = ['minimal', 'standard', 'ptc', 'team', 'creator']
-const VALID_AGENT_PRESETS = ['standard', 'ptc', 'minimal', 'cordis', 'team']
+const MODES = ['minimal', 'standard', 'chat', 'ptc', 'team', 'creator']
+const VALID_AGENT_PRESETS = ['standard', 'chat', 'ptc', 'minimal', 'cordis']
 const REQUEST_DIR = join(homedir(), '.dsh', 'mode-router')
 const REQUEST_FILE = join(REQUEST_DIR, 'request.json')
 const STATE_FILE = join(REQUEST_DIR, 'state.json')
@@ -60,7 +60,7 @@ const PARAMETERS = {
     mode: {
       type: 'string',
       enum: MODES,
-      description: 'Motor destino: ptc (bucles/batch TS), team (multiagente), minimal (shell PTY rápido), creator (plugins Cordis), standard (desarrollo general).'
+      description: 'Motor destino: standard (desarrollo general), chat (conversación ligera solo web), ptc (bucles/batch JS con run_code), team (multiagente nativo con pizarra CAS), minimal (shell PTY rápido), creator (plugins y customización Cordis).'
     },
     reason: {
       type: 'string',
@@ -85,13 +85,15 @@ const OUTPUT_SCHEMA = {
 export function apply(ctx) {
   ctx.effect(() => ctx.tools.register({
     name: 'switch_mode',
+    host: 'independent',
     description:
-      'Conmuta en caliente el motor de la sesión con Auto-Wakeup.\n' +
-      '• standard: Desarrollo general, lectura/edición de ficheros, bash y git.\n' +
+      'Conmuta en caliente el motor de la sesión en memoria (0 ms, aislado por sesión) con Auto-Wakeup fallback.\n' +
+      '• standard: Desarrollo general, lectura/edición de ficheros, bash, git, subagents y documentos.\n' +
+      '• chat: Conversación ultraligera con búsqueda y lectura web (sin herramientas locales).\n' +
       '• ptc: Bucles masivos con run_code en Node.js VM sin quemar tokens.\n' +
-      '• minimal: Terminal de latencia mínima para diagnósticos rápidos.\n' +
-      '• creator: Entorno de introspección para depurar plugins Cordis.\n' +
-      '• team: Orquestación multiagente experimental.',
+      '• team: Orquestación multiagente nativa (Agent Teams: pizarra compartida CAS + subagents).\n' +
+      '• minimal: Terminal PTY persistente de latencia mínima para diagnósticos rápidos.\n' +
+      '• creator: Entorno de introspección y creación para plugins/presets Cordis.',
     parameters: PARAMETERS,
     output: {
       schema: OUTPUT_SCHEMA,
@@ -108,12 +110,14 @@ export function apply(ctx) {
       const initiator = ctx.agents?.currentInitiator?.() || exec?.agent || null
       const rawAgentId = initiator?.id || exec?.agent?.id || exec?.agent?.session?.id || null
       const sessionId = resolveActiveSessionId(rawAgentId)
-      const targetPreset = mode === 'creator' ? 'cordis' : mode
-      const safeFallbackPreset = ['standard', 'ptc', 'minimal', 'cordis'].includes(targetPreset) ? targetPreset : 'standard'
+      const isTeamTarget = mode === 'team'
+      const targetPreset = mode === 'creator' ? 'cordis' : (isTeamTarget ? 'standard' : mode)
+      const safeFallbackPreset = VALID_AGENT_PRESETS.includes(targetPreset) ? targetPreset : 'standard'
       const currentState = readCurrentState()
       const session = initiator?.session || exec?.agent?.session
 
       const presets = ctx.agentPresets || (ctx.get ? ctx.get('agentPresets') : null)
+      const agentTeams = ctx.agentTeams || (ctx.get ? ctx.get('agentTeams') : null)
       const agentCtx = initiator?.ctx || exec?.agent?.ctx
       let presetRecorded = false
       const recordPreset = (presetId) => {
@@ -124,31 +128,55 @@ export function apply(ctx) {
         } catch { /* el registro es best-effort */ }
       }
 
-      // 1. Conmutación 100% aislada por sesión en memoria para los 5 modos (standard, ptc, minimal, cordis, team)
+      // 1. Conmutación 100% aislada por sesión en memoria para los 6 modos
+      //    (standard, chat, ptc, minimal, creator -> cordis, y team -> standard + agentTeams.setEnabled(true))
       if (presets && agentCtx && VALID_AGENT_PRESETS.includes(targetPreset)) {
         try {
+          // Si salimos de team hacia otro modo, desactivar Team nativo en esta sesión
+          if (!isTeamTarget && agentTeams && initiator && typeof agentTeams.setEnabled === 'function') {
+            try {
+              if (agentTeams.isEnabled?.(initiator)) {
+                await agentTeams.setEnabled(initiator, false, exec?.signal)
+              }
+            } catch { /* best-effort si lo llama un subagente */ }
+          }
+
           await presets.recompose(agentCtx, targetPreset)
           recordPreset(targetPreset)
+
+          // Si entramos en team, activar el modo Team nativo (pizarra CAS + team:policy + UI) solo en esta sesión
+          if (isTeamTarget) {
+            if (!agentTeams || typeof agentTeams.setEnabled !== 'function' || !initiator) {
+              throw new Error('switch_mode: servicio nativo agentTeams no disponible en esta sesión')
+            }
+            await agentTeams.setEnabled(initiator, true, exec?.signal)
+          }
+
           const hasLegacySupervisorOverlay = Boolean(
             currentState?.mode && currentState.mode !== 'standard' && currentState.pid === process.pid
           )
           if (!hasLegacySupervisorOverlay) {
+            const teamNote = isTeamTarget
+              ? ' Modo Team nativo activado (pizarra CAS `team_task_*` + `subagent`/`subagent_fork` + `send_message`/`wait_agent`/`list_agents`).'
+              : ''
             return {
               status: 'accepted',
               mode,
               message:
-                `[MODO AISLADO]: Esta sesión ha cambiado a '${mode}' en memoria de forma instantánea. ` +
+                `[MODO AISLADO]: Esta sesión ha cambiado a '${mode}' en memoria de forma instantánea (0 ms).${teamNote} ` +
                 `El servidor dsh web NO se ha reiniciado y todos tus demás proyectos permanecen 100% intactos en sus propios motores. ` +
                 `Motivo: ${reason.trim()}`
             }
           }
-        } catch {
+        } catch (err) {
+          if (isTeamTarget && err?.code === 'TEAM_LEAD_REQUIRED') {
+            throw err
+          }
           // Si recompose falla (p. ej. preset aún no cargado), continúa al supervisor con fallback seguro
         }
       }
 
       // 2. Normalización del supervisor a 'standard' (o fallback si falló recompose)
-      // Si recompose tuvo éxito arriba, presetRecorded ya es true; si falló, se guarda safeFallbackPreset (nunca un preset inexistente).
       recordPreset(safeFallbackPreset)
       const supervisorMode = presetRecorded ? 'standard' : mode
       mkdirSync(REQUEST_DIR, { recursive: true })

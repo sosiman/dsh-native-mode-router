@@ -45,9 +45,10 @@ ACTIVE_SECONDS = 3600
 TODAY_SECONDS = 86400
 REST_SECONDS = 86400 * 7
 
-MODES = ("standard", "ptc", "team", "minimal", "creator")
+MODES = ("standard", "chat", "ptc", "team", "minimal", "creator")
 MODE_LABEL = {
     "standard": "STANDARD",
+    "chat": "CHAT",
     "ptc": "PTC",
     "team": "TEAM",
     "minimal": "MINIMAL",
@@ -56,6 +57,7 @@ MODE_LABEL = {
 }
 MODE_ICON = {
     "standard": "\u26a1",
+    "chat": "\U0001f4ac",
     "ptc": "\U0001f9e9",
     "team": "\U0001f465",
     "minimal": "\U0001f41a",
@@ -64,6 +66,7 @@ MODE_ICON = {
 }
 MODE_COLOR = {
     "standard": "\033[1;36m",
+    "chat": "\033[1;37m",
     "ptc": "\033[1;35m",
     "team": "\033[1;34m",
     "minimal": "\033[1;33m",
@@ -194,7 +197,7 @@ def read_projcache_preset(folder_name):
 
 
 def last_selected_preset(path, mtime, size):
-    """Ultimo `agent-preset/selected` y `switch_mode` del log completo de la sesion.
+    """Ultimo `agent-preset/selected`, `team/mode` (DSH 0.4+) y `switch_mode` del log completo.
     Sin limite de bytes para no perder selecciones al inicio de logs grandes."""
     key = (int(mtime), int(size))
     cached = _sel_cache.get(path)
@@ -202,11 +205,12 @@ def last_selected_preset(path, mtime, size):
         return cached["value"]
     value = None
     try:
-        cmd = 'zstdcat "$1" | grep -E \'^\\{"type":"agent-preset/selected"|^\\{"type":"tool/call",.*"name":"switch_mode"\' | tail -n 10'
+        cmd = 'zstdcat "$1" | grep -E \'^\\{"type":"agent-preset/selected"|^\\{"type":"team/mode"|^\\{"type":"tool/call",.*"name":"switch_mode"\' | tail -n 15'
         out = subprocess.run(["bash", "-c", cmd, "_", path], capture_output=True, timeout=15).stdout
         last_preset = None
         last_preset_seq = -1
         last_preset_time = 0
+        last_team_enabled = None
         last_switch_mode = None
         last_switch_seq = -1
         for raw_line in out.splitlines():
@@ -224,6 +228,10 @@ def last_selected_preset(path, mtime, size):
                     last_preset = ap
                     last_preset_seq = seq
                     last_preset_time = int(ev.get("time") or 0)
+            elif etype == "team/mode":
+                en = (ev.get("data") or {}).get("enabled")
+                if isinstance(en, bool):
+                    last_team_enabled = en
             elif etype == "tool/call" and (ev.get("data") or {}).get("name") == "switch_mode":
                 args_raw = (ev.get("data") or {}).get("arguments")
                 try:
@@ -235,7 +243,10 @@ def last_selected_preset(path, mtime, size):
                 except Exception:
                     pass
         last_switch = None
-        if last_switch_mode == "team" and (
+        if last_team_enabled is True:
+            last_preset = "team"
+            last_switch = "team"
+        elif last_team_enabled is None and last_switch_mode == "team" and (
             last_preset_seq < last_switch_seq
             or (last_preset in (None, "standard") and last_preset_seq <= last_switch_seq + 2)
         ):
@@ -667,7 +678,7 @@ def render(view, interactive=True):
     else:
         out.append("")
     keys = (
-        "[p]PTC [s]Std [t]Team [m]Min [c]Creator \u00b7 "
+        "[p]PTC [s]Std [h]Chat [t]Team [m]Min [c]Creator \u00b7 "
         "[y]yes [a]subagents [o]orphans [f]filter \u00b7 [n/b]page [r]reload [q]quit"
     )
     out.append(DIM + fit("  " + keys, width) + RESET)
@@ -681,7 +692,7 @@ def render(view, interactive=True):
 # loop interactivo
 # --------------------------------------------------------------------------
 MODE_KEYS = {
-    "p": "ptc", "s": "standard", "t": "team",
+    "p": "ptc", "s": "standard", "h": "chat", "t": "team",
     "m": "minimal", "c": "creator",
 }
 

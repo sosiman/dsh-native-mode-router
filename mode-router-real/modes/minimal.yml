@@ -1,4 +1,4 @@
-# Motor mínimo: shell + lectura. Las herramientas de escritura y orquestación fuera.
+# Motor mínimo (fallback overlay DSH 0.4+): shell + lectura. Herramientas de escritura y orquestación fuera.
 - id: tool-fs
   config:
     read: true
@@ -11,9 +11,7 @@
   disabled: true
 - id: tool-subagent
   disabled: true
-- id: tool-workflow
+- id: tool-subagent-fork
   disabled: true
-- id: tool-web-search
-  disabled: true
-- id: tool-web-fetch
+- id: tool-web
   disabled: true

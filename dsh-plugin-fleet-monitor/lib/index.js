@@ -341,6 +341,7 @@ function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: "exact",
     path: "/__dsh_fleet/status",
+    auth: "anonymous",
     handler: (req, res) => {
       if (req.method !== "GET" && req.method !== "HEAD") {
         res.writeHead(405, { allow: "GET" });
@@ -359,6 +360,7 @@ function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: "exact",
     path: "/__dsh_fleet/wake",
+    auth: "anonymous",
     handler: async (req, res) => {
       if (req.method !== "POST") {
         res.writeHead(405, { allow: "POST" });
